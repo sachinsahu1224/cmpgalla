@@ -18,6 +18,14 @@ export type PortalResult = {
   signedQr: string
 }
 
+export type BankAccount = {
+  id: string
+  bankName: string
+  accountNo: string
+  ifsc: string
+  branch: string
+}
+
 export type Party = {
   legalName: string
   tradeName: string
@@ -38,6 +46,7 @@ export type Party = {
 }
 
 export type Settings = Party & {
+  bankAccounts: BankAccount[]
   integrationMode: IntegrationMode
   irpClientId: string
   irpUsername: string
@@ -97,10 +106,28 @@ export type Invoice = {
   date: string
   buyerId: string
   placeOfSupply: string
+  shipToDifferent: boolean
+  shipAddress: string
+  shipCity: string
+  shipPincode: string
+  shipStateName: string
+  shipStateCode: string
   lines: InvoiceLine[]
+  paymentTerms: string
+  referenceDate: string
+  otherReferences: string
+  receiptPlace: string
+  loadingPlace: string
+  dischargePlace: string
+  lrNo: string
+  deliveryTerms: string
+  brokerName: string
+  bankAccountId: string
+  bardanaName: string
   bardanaBags: string
   additionalCharges: string
   transporterName: string
+  transporterPhone: string
   transporterId: string
   vehicleNo: string
   distanceKm: string
@@ -179,6 +206,9 @@ export const defaultSettings: Settings = {
   accountNo: '3803390687',
   ifsc: 'CBIN0281891',
   branch: 'Rahatgarh',
+  bankAccounts: [
+    { id: 'cbi-rahatsgarh', bankName: 'Central Bank of India', accountNo: '3803390687', ifsc: 'CBIN0281891', branch: 'Rahatgarh' },
+  ],
   logoDataUrl: '',
   integrationMode: 'SANDBOX',
   irpClientId: '',
@@ -232,10 +262,28 @@ export function blankInvoice(date: string): Invoice {
     date,
     buyerId: '',
     placeOfSupply: '23',
+    shipToDifferent: false,
+    shipAddress: '',
+    shipCity: '',
+    shipPincode: '',
+    shipStateName: '',
+    shipStateCode: '',
     lines: [blankLine()],
+    paymentTerms: '',
+    referenceDate: '',
+    otherReferences: '',
+    receiptPlace: '',
+    loadingPlace: '',
+    dischargePlace: '',
+    lrNo: '',
+    deliveryTerms: '',
+    brokerName: '',
+    bankAccountId: 'cbi-rahatsgarh',
+    bardanaName: 'Bora Bardaan',
     bardanaBags: '',
     additionalCharges: '0',
     transporterName: '',
+    transporterPhone: '',
     transporterId: '',
     vehicleNo: '',
     distanceKm: '0',
@@ -256,6 +304,12 @@ export function seedInvoice(): Invoice {
     date: '2025-11-23',
     buyerId: 'keshar',
     placeOfSupply: '23',
+    shipToDifferent: false,
+    shipAddress: '',
+    shipCity: '',
+    shipPincode: '',
+    shipStateName: '',
+    shipStateCode: '',
     lines: [
       {
         id: 'line-48',
@@ -269,9 +323,21 @@ export function seedInvoice(): Invoice {
         discount: '0',
       },
     ],
+    paymentTerms: '',
+    referenceDate: '',
+    otherReferences: '',
+    receiptPlace: '',
+    loadingPlace: '',
+    dischargePlace: '',
+    lrNo: '',
+    deliveryTerms: '',
+    brokerName: '',
+    bankAccountId: 'cbi-rahatsgarh',
+    bardanaName: 'Bora Bardaan',
     bardanaBags: '350',
     additionalCharges: '0',
     transporterName: '',
+    transporterPhone: '',
     transporterId: '',
     vehicleNo: 'RJ09GC7788',
     distanceKm: '67',
@@ -284,7 +350,21 @@ export function seedInvoice(): Invoice {
 }
 }
 
-export function partyOf(settings: Settings): Party {
+export function bankAccountsOf(settings: Settings): BankAccount[] {
+  if (settings.bankAccounts?.length) return settings.bankAccounts
+  if (settings.accountNo || settings.bankName) {
+    return [{ id: 'primary', bankName: settings.bankName, accountNo: settings.accountNo, ifsc: settings.ifsc, branch: settings.branch }]
+  }
+  return []
+}
+
+export function bankById(settings: Settings, id: string) {
+  const accounts = bankAccountsOf(settings)
+  return accounts.find((account) => account.id === id) ?? accounts[0] ?? null
+}
+
+export function partyOf(settings: Settings, bankAccountId = ''): Party {
+  const bank = bankById(settings, bankAccountId)
   return {
     legalName: settings.legalName,
     tradeName: settings.tradeName,
@@ -297,12 +377,36 @@ export function partyOf(settings: Settings): Party {
     pincode: settings.pincode,
     phone: settings.phone,
     email: settings.email,
-    bankName: settings.bankName,
-    accountNo: settings.accountNo,
-    ifsc: settings.ifsc,
-    branch: settings.branch,
+    bankName: bank?.bankName || settings.bankName,
+    accountNo: bank?.accountNo || settings.accountNo,
+    ifsc: bank?.ifsc || settings.ifsc,
+    branch: bank?.branch || settings.branch,
     logoDataUrl: settings.logoDataUrl,
   }
+}
+
+export function shipToOf(invoice: Invoice, buyer: Buyer | null) {
+  if (invoice.shipToDifferent) {
+    return {
+      address: invoice.shipAddress,
+      city: invoice.shipCity,
+      pincode: invoice.shipPincode,
+      stateName: invoice.shipStateName,
+      stateCode: invoice.shipStateCode,
+    }
+  }
+  return {
+    address: buyer?.address ?? '',
+    city: buyer?.city ?? '',
+    pincode: buyer?.pincode ?? '',
+    stateName: buyer?.stateName ?? '',
+    stateCode: buyer?.stateCode ?? '',
+  }
+}
+
+export function shipToText(invoice: Invoice, buyer: Buyer | null) {
+  const ship = shipToOf(invoice, buyer)
+  return [ship.address, ship.city, ship.stateName, ship.pincode].filter(Boolean).join(', ') || '—'
 }
 
 export function buyerById(customers: Buyer[], id: string) {
@@ -362,6 +466,12 @@ export function validateInvoice(invoice: Invoice, numbers: { id: string; number:
   }
   if (invoice.distanceKm && (Number(invoice.distanceKm) < 0 || Number(invoice.distanceKm) > 4000 || Number.isNaN(Number(invoice.distanceKm)))) {
     errors.distanceKm = 'Distance must be from 0 to 4000 km.'
+  }
+  if (invoice.shipToDifferent) {
+    if (!invoice.shipAddress.trim()) errors.shipAddress = 'Enter the delivery address.'
+    if (!invoice.shipCity.trim()) errors.shipCity = 'Enter the delivery city.'
+    if (!/^\d{6}$/.test(invoice.shipPincode)) errors.shipPincode = 'Delivery PIN code must be 6 digits.'
+    if (!/^\d{2}$/.test(invoice.shipStateCode)) errors.shipStateCode = 'Delivery state code must be 2 digits.'
   }
   if (invoice.vehicleNo && !/^[A-Za-z0-9]{7,15}$/.test(invoice.vehicleNo)) {
     errors.vehicleNo = 'Vehicle number should be 7 to 15 letters or digits.'

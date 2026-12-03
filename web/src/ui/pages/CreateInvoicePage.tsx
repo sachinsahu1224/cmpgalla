@@ -2,7 +2,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Alert, Button, Card, EmptyState, PageHeader, SelectField, TextField } from '../components'
-import { buyerById, blankInvoice, blankLine, hsnRate, priceInvoice, validateInvoice, type Invoice, type InvoiceLine, type TransportMode, type Unit } from '../model'
+import { bankAccountsOf, bankById, buyerById, blankInvoice, blankLine, hsnRate, priceInvoice, validateInvoice, type Invoice, type InvoiceLine, type TransportMode, type Unit } from '../model'
 import { formatInr } from '../money'
 import { useBilling } from '../store'
 
@@ -21,6 +21,8 @@ export function CreateInvoicePage() {
 
   const locked = invoice.status === 'CONFIRMED'
   const buyer = buyerById(customers, invoice.buyerId)
+  const accounts = bankAccountsOf(settings)
+  const account = bankById(settings, invoice.bankAccountId)
   const priced = priceInvoice(invoice, settings.stateCode)
 
   function patch(partial: Partial<Invoice>) {
@@ -64,6 +66,18 @@ export function CreateInvoicePage() {
             <p className="mt-1 text-sm text-slate-600">{settings.address}</p>
             <p className="text-sm text-slate-600">{settings.city} {settings.pincode}, {settings.stateName} · State {settings.stateCode}</p>
             <p className="text-sm text-slate-600">GSTIN {settings.gstin} · {settings.phone}</p>
+            <div className="mt-4">
+              <SelectField
+                label="Bank account"
+                required
+                value={accounts.some((row) => row.id === invoice.bankAccountId) ? invoice.bankAccountId : (accounts[0]?.id ?? '')}
+                disabled={locked}
+                onChange={(bankAccountId) => patch({ bankAccountId })}
+                options={accounts.length ? accounts.map((row) => ({ value: row.id, label: `${row.bankName} · ${row.accountNo}` })) : [{ value: '', label: 'Add an account in Company settings' }]}
+                hint="This account is printed on the invoice."
+              />
+              {account ? <p className="mt-3 text-sm text-slate-600">{account.bankName} · A/c {account.accountNo} · {account.branch || 'Branch not set'} · {account.ifsc || 'IFSC not set'}</p> : null}
+            </div>
           </Card>
           <Card>
             <h2 className="mb-4 text-base font-semibold text-navy">Buyer</h2>
@@ -84,12 +98,55 @@ export function CreateInvoicePage() {
               <TextField label="Invoice number" value={invoice.number} onChange={(number) => patch({ number })} error={errors.number} disabled={locked} hint="Leave blank for the next financial-year number." />
               <TextField label="Token number" value={invoice.tokenNo} onChange={(tokenNo) => patch({ tokenNo })} disabled={locked} hint="Mandi token. Printed as Reference No." />
               <TextField label="Invoice date" type="date" required value={invoice.date} onChange={(date) => patch({ date })} error={errors.date} disabled={locked} />
+              <TextField label="Reference date" type="date" value={invoice.referenceDate} onChange={(referenceDate) => patch({ referenceDate })} disabled={locked} hint="Printed with Reference No." />
+              <TextField label="Mode/Terms of Payment" value={invoice.paymentTerms} onChange={(paymentTerms) => patch({ paymentTerms })} disabled={locked} />
+              <TextField label="Other References" value={invoice.otherReferences} onChange={(otherReferences) => patch({ otherReferences })} disabled={locked} />
+              <TextField label="Place of receipt by shipper" value={invoice.receiptPlace} onChange={(receiptPlace) => patch({ receiptPlace })} disabled={locked} />
+              <TextField label="City/Port of Loading" value={invoice.loadingPlace} onChange={(loadingPlace) => patch({ loadingPlace })} disabled={locked} hint="Blank prints the seller city." />
+              <TextField label="City/Port of Discharge" value={invoice.dischargePlace} onChange={(dischargePlace) => patch({ dischargePlace })} disabled={locked} hint="Blank prints the buyer city." />
+              <TextField label="Bill of Lading / LR-RR No." value={invoice.lrNo} onChange={(lrNo) => patch({ lrNo })} disabled={locked} />
+              <TextField label="Terms of Delivery" value={invoice.deliveryTerms} onChange={(deliveryTerms) => patch({ deliveryTerms })} disabled={locked} />
+              <TextField label="Broker" value={invoice.brokerName} onChange={(brokerName) => patch({ brokerName })} disabled={locked} hint="Printed in Remarks." />
             </div>
             {buyer ? (
               <div className="mt-4 rounded-md bg-slate-50 p-3 text-sm text-slate-700">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Bill to</p>
                 <p className="font-medium text-navy">{buyer.name}</p>
                 <p>{buyer.address}, {buyer.city} {buyer.pincode}</p>
                 <p>GSTIN {buyer.gstin} · {buyer.stateName} ({buyer.stateCode})</p>
+              </div>
+            ) : null}
+            <label className="mt-4 flex items-center gap-2 text-sm font-medium text-navy">
+              <input
+                type="checkbox"
+                checked={invoice.shipToDifferent}
+                disabled={locked || !buyer}
+                onChange={(event) => {
+                  const shipToDifferent = event.target.checked
+                  if (!shipToDifferent) {
+                    patch({ shipToDifferent, placeOfSupply: buyer?.stateCode ?? invoice.placeOfSupply })
+                    return
+                  }
+                  patch({
+                    shipToDifferent,
+                    shipAddress: invoice.shipAddress || buyer?.address || '',
+                    shipCity: invoice.shipCity || buyer?.city || '',
+                    shipPincode: invoice.shipPincode || buyer?.pincode || '',
+                    shipStateName: invoice.shipStateName || buyer?.stateName || '',
+                    shipStateCode: invoice.shipStateCode || buyer?.stateCode || '',
+                    placeOfSupply: invoice.shipStateCode || buyer?.stateCode || invoice.placeOfSupply,
+                  })
+                }}
+              />
+              Deliver this bill to a different address
+            </label>
+            {invoice.shipToDifferent ? (
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
+                <TextField label="Delivery address" required value={invoice.shipAddress} disabled={locked} error={errors.shipAddress} onChange={(shipAddress) => patch({ shipAddress })} />
+                <TextField label="Delivery city" required value={invoice.shipCity} disabled={locked} error={errors.shipCity} onChange={(shipCity) => patch({ shipCity })} />
+                <TextField label="Delivery PIN" required value={invoice.shipPincode} disabled={locked} error={errors.shipPincode} onChange={(shipPincode) => patch({ shipPincode })} />
+                <TextField label="Delivery state" value={invoice.shipStateName} disabled={locked} onChange={(shipStateName) => patch({ shipStateName })} />
+                <TextField label="Delivery state code" required value={invoice.shipStateCode} disabled={locked} error={errors.shipStateCode} onChange={(shipStateCode) => patch({ shipStateCode, placeOfSupply: /^\d{2}$/.test(shipStateCode) ? shipStateCode : invoice.placeOfSupply })} hint="Place of supply follows this state, so CGST or IGST stays correct." />
               </div>
             ) : null}
           </Card>
@@ -126,11 +183,13 @@ export function CreateInvoicePage() {
             <h2 className="mb-4 text-base font-semibold text-navy">Transport</h2>
             <div className="grid gap-4 md:grid-cols-2">
               <TextField label="Transporter" value={invoice.transporterName} disabled={locked} onChange={(transporterName) => patch({ transporterName })} />
+              <TextField label="Transporter contact" value={invoice.transporterPhone} disabled={locked} onChange={(transporterPhone) => patch({ transporterPhone })} hint="Printed as Cont No. in Remarks." />
               <TextField label="Transporter ID" value={invoice.transporterId} disabled={locked} onChange={(transporterId) => patch({ transporterId })} hint="GSTIN of the transporter, when available." />
               <TextField label="Vehicle number" value={invoice.vehicleNo} disabled={locked} error={errors.vehicleNo} onChange={(vehicleNo) => patch({ vehicleNo: vehicleNo.toUpperCase() })} />
               <SelectField label="Transport mode" value={invoice.transportMode} disabled={locked} onChange={(transportMode) => patch({ transportMode: transportMode as TransportMode })} options={[{ value: 'ROAD', label: 'Road' }, { value: 'RAIL', label: 'Rail' }, { value: 'AIR', label: 'Air' }, { value: 'SHIP', label: 'Ship' }]} />
               <TextField label="Distance (km)" value={invoice.distanceKm} disabled={locked} error={errors.distanceKm} onChange={(distanceKm) => patch({ distanceKm })} hint="0 lets the portal calculate the distance from PIN codes." />
-              <TextField label="Bora Bardaan (Nag)" value={invoice.bardanaBags ?? ''} disabled={locked} onChange={(bardanaBags) => patch({ bardanaBags })} hint="Printed on the invoice. Not added to the taxable value." />
+              <TextField label="Nag item name" value={invoice.bardanaName} disabled={locked} onChange={(bardanaName) => patch({ bardanaName })} hint="Printed name, such as Katti or Bora Bardaan. Not taxed." />
+              <TextField label="Nag quantity" value={invoice.bardanaBags ?? ''} disabled={locked} onChange={(bardanaBags) => patch({ bardanaBags })} hint="Printed in Nag. Not added to the taxable value." />
               <TextField label="Additional charges" value={invoice.additionalCharges} disabled={locked} onChange={(additionalCharges) => patch({ additionalCharges })} hint="Added to the invoice total." />
             </div>
           </Card>

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Alert, Button, Card, PageHeader, SelectField, TextArea, TextField } from '../components'
-import { emptySecrets, validateSeller, type IntegrationMode, type SandboxSecrets, type Settings } from '../model'
+import { emptySecrets, validateSeller, type BankAccount, type IntegrationMode, type SandboxSecrets, type Settings } from '../model'
 import { applyCompanyFlags, readSandboxCompany } from '../sandboxApi'
 import { useBilling } from '../store'
 
@@ -12,6 +12,8 @@ export function SettingsPage() {
   const [notice, setNotice] = useState('')
   const [noticeTone, setNoticeTone] = useState<'success' | 'error'>('success')
   const [saving, setSaving] = useState(false)
+  const [bank, setBank] = useState({ bankName: '', accountNo: '', ifsc: '', branch: '' })
+  const [bankError, setBankError] = useState('')
 
   useEffect(() => {
     let live = true
@@ -43,6 +45,25 @@ export function SettingsPage() {
     reader.readAsDataURL(file)
   }
 
+  function addBank() {
+    const bankName = bank.bankName.trim()
+    const accountNo = bank.accountNo.replace(/\s/g, '')
+    if (!bankName || !accountNo) {
+      setBankError('Enter the bank name and account number.')
+      return
+    }
+    const account: BankAccount = {
+      id: crypto.randomUUID(),
+      bankName,
+      accountNo,
+      ifsc: bank.ifsc.trim().toUpperCase(),
+      branch: bank.branch.trim(),
+    }
+    patch({ bankAccounts: [...form.bankAccounts, account] })
+    setBank({ bankName: '', accountNo: '', ifsc: '', branch: '' })
+    setBankError('')
+  }
+
   function secret(field: keyof SandboxSecrets, value: string) {
     setSecrets((current) => ({ ...current, [field]: value }))
     setNotice('')
@@ -50,11 +71,16 @@ export function SettingsPage() {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    const nextErrors = validateSeller(form)
+    const primary = form.bankAccounts[0]
+    const nextForm = primary
+      ? { ...form, bankName: primary.bankName, accountNo: primary.accountNo, ifsc: primary.ifsc, branch: primary.branch }
+      : form
+    const nextErrors = validateSeller(nextForm)
     setErrors(nextErrors)
     if (nextErrors.length) return
+    setForm(nextForm)
     setSaving(true)
-    const problem = await saveSettings(form, secrets)
+    const problem = await saveSettings(nextForm, secrets)
     setSaving(false)
     if (problem) {
       setNoticeTone('error')
@@ -106,6 +132,31 @@ export function SettingsPage() {
           </div>
         </Card>
         <div className="space-y-4">
+          <Card>
+            <h2 className="mb-1 text-base font-semibold text-navy">Bank accounts</h2>
+            <p className="mb-4 text-sm text-slate-500">Add every account the firm uses. The account chosen on a bill is the one printed on that invoice.</p>
+            {form.bankAccounts.length ? (
+              <ul className="mb-4 space-y-2">
+                {form.bankAccounts.map((account) => (
+                  <li key={account.id} className="flex items-start justify-between gap-3 rounded-md bg-slate-50 px-3 py-2 text-sm">
+                    <span>
+                      <span className="font-medium text-navy">{account.bankName}</span>
+                      <span className="block text-slate-600">A/c {account.accountNo} · {account.branch || 'Branch not set'} · {account.ifsc || 'IFSC not set'}</span>
+                    </span>
+                    <button type="button" className="text-red-700" onClick={() => patch({ bankAccounts: form.bankAccounts.filter((row) => row.id !== account.id) })}>Remove</button>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="mb-4 text-sm text-slate-500">No bank account yet.</p>}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField label="Bank name" value={bank.bankName} onChange={(bankName) => setBank((current) => ({ ...current, bankName }))} />
+              <TextField label="Account number" value={bank.accountNo} onChange={(accountNo) => setBank((current) => ({ ...current, accountNo }))} />
+              <TextField label="IFSC" value={bank.ifsc} onChange={(ifsc) => setBank((current) => ({ ...current, ifsc: ifsc.toUpperCase() }))} />
+              <TextField label="Branch" value={bank.branch} onChange={(branch) => setBank((current) => ({ ...current, branch }))} />
+            </div>
+            {bankError ? <p className="mt-2 text-sm text-red-700">{bankError}</p> : null}
+            <div className="mt-4"><Button type="button" variant="secondary" onClick={() => addBank()}>Add account</Button></div>
+          </Card>
           <Card>
             <h2 className="mb-4 text-base font-semibold text-navy">Environment</h2>
             <SelectField

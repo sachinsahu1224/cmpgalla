@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { buyerById, emptyPortal, partyOf, priceInvoice, seedInvoice, suggestNumber, nextEinvoice, nextEway, defaultSettings, defaultBuyers, defaultProducts, type Buyer, type Invoice, type Product, type SandboxSecrets, type Settings } from './model'
+import { buyerById, bankAccountsOf, emptyPortal, partyOf, priceInvoice, seedInvoice, suggestNumber, nextEinvoice, nextEway, defaultSettings, defaultBuyers, defaultProducts, type Buyer, type Invoice, type Product, type SandboxSecrets, type Settings } from './model'
 import { applyCompanyFlags, pushSandboxCompany, requestSandboxPortal } from './sandboxApi'
 
 const STORAGE_KEY = 'abhishek.billing.v1'
@@ -38,30 +38,51 @@ function load(): Persisted {
     if (!raw) return fallback
     const parsed = JSON.parse(raw) as Persisted
     if (!parsed.settings?.gstin || !Array.isArray(parsed.invoices)) return fallback
+    const settings: Settings = {
+      ...defaultSettings,
+      ...parsed.settings,
+      pan: parsed.settings.pan || defaultSettings.pan,
+      integrationMode: parsed.settings.integrationMode === 'PRODUCTION' ? 'PRODUCTION' : parsed.settings.integrationMode === 'MOCK' ? 'SANDBOX' : (parsed.settings.integrationMode || 'SANDBOX'),
+      irpClientId: parsed.settings.irpClientId || '',
+      irpUsername: parsed.settings.irpUsername || '',
+      ewbClientId: parsed.settings.ewbClientId || '',
+      ewbUsername: parsed.settings.ewbUsername || '',
+      irpClientSecretSet: Boolean(parsed.settings.irpClientSecretSet),
+      irpPasswordSet: Boolean(parsed.settings.irpPasswordSet),
+      irpPublicKeySet: Boolean(parsed.settings.irpPublicKeySet),
+      ewbClientSecretSet: Boolean(parsed.settings.ewbClientSecretSet),
+      ewbPasswordSet: Boolean(parsed.settings.ewbPasswordSet),
+      ewbPublicKeySet: Boolean(parsed.settings.ewbPublicKeySet),
+      bankAccounts: bankAccountsOf({ ...defaultSettings, ...parsed.settings, bankAccounts: parsed.settings.bankAccounts ?? [] }),
+    }
+    const defaultBankId = settings.bankAccounts[0]?.id ?? ''
     return {
       session: parsed.session ?? null,
-      settings: {
-        ...defaultSettings,
-        ...parsed.settings,
-        pan: parsed.settings.pan || defaultSettings.pan,
-        integrationMode: parsed.settings.integrationMode === 'PRODUCTION' ? 'PRODUCTION' : parsed.settings.integrationMode === 'MOCK' ? 'SANDBOX' : (parsed.settings.integrationMode || 'SANDBOX'),
-        irpClientId: parsed.settings.irpClientId || '',
-        irpUsername: parsed.settings.irpUsername || '',
-        ewbClientId: parsed.settings.ewbClientId || '',
-        ewbUsername: parsed.settings.ewbUsername || '',
-        irpClientSecretSet: Boolean(parsed.settings.irpClientSecretSet),
-        irpPasswordSet: Boolean(parsed.settings.irpPasswordSet),
-        irpPublicKeySet: Boolean(parsed.settings.irpPublicKeySet),
-        ewbClientSecretSet: Boolean(parsed.settings.ewbClientSecretSet),
-        ewbPasswordSet: Boolean(parsed.settings.ewbPasswordSet),
-        ewbPublicKeySet: Boolean(parsed.settings.ewbPublicKeySet),
-      },
+      settings,
       customers: parsed.customers?.length ? parsed.customers : defaultBuyers,
       products: parsed.products?.length ? parsed.products : defaultProducts,
       invoices: parsed.invoices.map((invoice) => ({
         ...invoice,
         tokenNo: invoice.tokenNo ?? (invoice.number === '48' ? 'T-48' : ''),
+        shipToDifferent: Boolean(invoice.shipToDifferent),
+        shipAddress: invoice.shipAddress ?? '',
+        shipCity: invoice.shipCity ?? '',
+        shipPincode: invoice.shipPincode ?? '',
+        shipStateName: invoice.shipStateName ?? '',
+        shipStateCode: invoice.shipStateCode ?? '',
+        paymentTerms: invoice.paymentTerms ?? '',
+        referenceDate: invoice.referenceDate ?? '',
+        otherReferences: invoice.otherReferences ?? '',
+        receiptPlace: invoice.receiptPlace ?? '',
+        loadingPlace: invoice.loadingPlace ?? '',
+        dischargePlace: invoice.dischargePlace ?? '',
+        lrNo: invoice.lrNo ?? '',
+        deliveryTerms: invoice.deliveryTerms ?? '',
+        brokerName: invoice.brokerName ?? '',
+        bankAccountId: invoice.bankAccountId || defaultBankId,
+        bardanaName: invoice.bardanaName || 'Bora Bardaan',
         bardanaBags: invoice.bardanaBags || (invoice.number === '48' ? '350' : ''),
+        transporterPhone: invoice.transporterPhone ?? '',
         serverInvoiceId: invoice.serverInvoiceId ?? null,
         einvoice: { ...emptyPortal(), ...invoice.einvoice },
         eway: { ...emptyPortal(), ...invoice.eway },
@@ -127,7 +148,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
     saveInvoice: (invoice) => {
       const saved = {
         ...invoice,
-        seller: partyOf(state.settings),
+        seller: partyOf(state.settings, invoice.bankAccountId),
         number: invoice.number.trim() || suggestNumber(state.invoices, invoice.date),
       }
       setState((current) => ({
@@ -142,7 +163,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
     confirmInvoice: (id) => setState((current) => ({
       ...current,
       invoices: current.invoices.map((invoice) => invoice.id === id
-        ? { ...invoice, status: 'CONFIRMED', seller: invoice.seller ?? partyOf(current.settings) }
+        ? { ...invoice, status: 'CONFIRMED', seller: partyOf(current.settings, invoice.bankAccountId) }
         : invoice),
     })),
     requestEinvoice: async (id) => {

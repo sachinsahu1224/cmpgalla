@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom'
 import { Alert, Badge, Button, ButtonLink, Card, EmptyState, PageHeader, portalLabel, portalTone } from '../components'
 import { downloadGovtPdf } from '../govtPdf'
 import { InvoiceBarcode, invoiceBarcodeText } from '../InvoiceBarcode'
-import { acceptedIrn, buyerById, partyOf, priceInvoice } from '../model'
+import { acceptedIrn, buyerById, partyOf, priceInvoice, shipToText } from '../model'
 import { formatInr } from '../money'
 import { useBilling, useInvoice } from '../store'
 
@@ -72,7 +72,7 @@ export function EwayPage() {
             <Field label="From" value={`${seller.tradeName}, GSTIN : ${seller.gstin}`} />
             <Field label="Dispatch From" value={`${seller.address}, ${seller.city} ${seller.pincode}`} />
             <Field label="To" value={buyer ? `${buyer.name}, GSTIN : ${buyer.gstin}` : '—'} />
-            <Field label="Ship To" value={buyer ? `${buyer.address}, ${buyer.city} ${buyer.pincode}` : '—'} />
+            <Field label="Ship To" value={shipToText(invoice, buyer)} />
           </dl>
           <h3 className="mt-5 text-sm font-semibold text-navy">3. Goods Details</h3>
           <div className="mt-3 overflow-x-auto">
