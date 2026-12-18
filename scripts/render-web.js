@@ -9,3 +9,5 @@ function run(args) {
 
 run(['install', '--include=dev', '--prefix', 'web'])
 run(['run', 'build', '--prefix', 'web'])
+run(['install', '--include=dev', '--prefix', 'server'])
+run(['exec', '--prefix', 'server', '--', 'prisma', 'generate'])
