@@ -46,7 +46,8 @@ export function BillingApp() {
 }
 
 function RequireAuth() {
-  const { session } = useBilling()
+  const { session, ready } = useBilling()
+  if (!ready) return null
   if (!session) return <Navigate to="/login" replace />
   return <Outlet />
 }

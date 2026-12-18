@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, ButtonLink, Card, EmptyState, PageHeader, portalLabel, portalTone, TextField } from '../components'
+import { Alert, Badge, ButtonLink, Card, EmptyState, PageHeader, portalLabel, portalTone, TextField } from '../components'
 import { downloadGovtPdf } from '../govtPdf'
 import { buyerById, priceInvoice } from '../model'
 import { formatInr } from '../money'
@@ -9,6 +9,7 @@ import { useBilling } from '../store'
 export function HistoryPage() {
   const { invoices, settings, customers, deleteInvoice } = useBilling()
   const [search, setSearch] = useState('')
+  const [error, setError] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const rows = useMemo(() => invoices.filter((invoice) => {
@@ -22,7 +23,8 @@ export function HistoryPage() {
 
   return (
     <div>
-      <PageHeader title="Invoice history" description="Search the bills saved in this browser." actions={<ButtonLink to="/invoices/new">Create new invoice</ButtonLink>} />
+      <PageHeader title="Invoice history" description="Search the bills saved for this firm." actions={<ButtonLink to="/invoices/new">Create new invoice</ButtonLink>} />
+      {error ? <div className="mb-4"><Alert tone="error">{error}</Alert></div> : null}
       <Card className="mb-4">
         <div className="grid gap-4 md:grid-cols-3">
           <TextField label="Search" value={search} onChange={setSearch} placeholder="Invoice number or customer" />
@@ -63,7 +65,7 @@ export function HistoryPage() {
                       <td className="py-3">
                         <Link className="font-medium text-primary hover:underline" to={`/invoices/${invoice.id}/preview`}>View</Link>
                         <Link className="ml-3 font-medium text-primary hover:underline" to={`/invoices/${invoice.id}/edit`}>Update</Link>
-                        <button type="button" className="ml-3 font-medium text-red-700 hover:underline" onClick={() => deleteInvoice(invoice.id)}>Delete</button>
+                        <button type="button" className="ml-3 font-medium text-red-700 hover:underline" onClick={() => { void deleteInvoice(invoice.id).then((message) => setError(message ?? '')) }}>Delete</button>
                         <button type="button" className="ml-3 font-medium text-primary hover:underline" onClick={() => downloadGovtPdf(invoice, settings, customers)}>Download</button>
                       </td>
                     </tr>

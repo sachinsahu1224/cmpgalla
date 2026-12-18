@@ -1,4 +1,5 @@
 import type { PricedInvoice, PricedLine } from '../invoice-calc';
+import { stripEmpty } from './gstinapi';
 
 export type PortalParty = {
   gstin: string;
@@ -99,17 +100,19 @@ export function buildNicInvoice(seller: PortalParty, buyer: PortalParty, priced:
   };
   const vehicle = cleanVehicle(invoice.vehicleNo);
   if (vehicle) {
-    payload.EwbDtls = {
+    const details = stripEmpty({
       TransMode: modeCode(invoice.transportMode),
       Distance: invoice.distanceKm ?? 0,
       VehNo: vehicle,
       VehType: 'R',
-      ...(invoice.transporterGstId ? { TransId: cleanGstin(invoice.transporterGstId) } : {}),
-      ...(invoice.transporterName ? { TransName: clip(invoice.transporterName, 100) } : {}),
-      ...(invoice.lrNumber ? { TransDocNo: clip(invoice.lrNumber, 16), TransDocDt: nicDate(invoice.invoiceDate) } : {}),
-    };
+      TransId: invoice.transporterGstId ? cleanGstin(invoice.transporterGstId) : '',
+      TransName: invoice.transporterName ? clip(invoice.transporterName, 100) : '',
+      TransDocNo: invoice.lrNumber ? clip(invoice.lrNumber, 16) : '',
+      TransDocDt: invoice.lrNumber ? nicDate(invoice.invoiceDate) : '',
+    });
+    if (details && typeof details === 'object' && Object.keys(details as object).length) payload.EwbDtls = details;
   }
-  return payload;
+  return stripEmpty(payload) as Record<string, unknown>;
 }
 
 export function buildEwayPayload(seller: PortalParty, buyer: PortalParty, priced: PricedInvoice, invoice: PortalInvoice) {

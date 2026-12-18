@@ -84,7 +84,7 @@ export function SettingsPage() {
     setSaving(false)
     if (problem) {
       setNoticeTone('error')
-      setNotice(`Company details stayed in this browser. Sandbox was not saved: ${problem}`)
+      setNotice(`Company settings were not saved: ${problem}`)
       return
     }
     setForm((current) => ({
@@ -99,8 +99,8 @@ export function SettingsPage() {
     setSecrets(emptySecrets)
     setNoticeTone('success')
     setNotice(form.integrationMode === 'MOCK'
-      ? 'Company details saved. Portal mode is MOCK, so the sandbox was not called.'
-      : 'Sandbox settings saved on the server. Passwords and keys are not kept in this browser.')
+      ? 'Company saved on the server. Portal mode is MOCK, so no government request is sent.'
+      : 'Company and sandbox settings saved on the server. Passwords and keys are not kept in this browser.')
   }
 
   return (
@@ -172,7 +172,7 @@ export function SettingsPage() {
             <div className="grid gap-4">
               <TextField label="Client ID" value={form.irpClientId} onChange={(irpClientId) => patch({ irpClientId })} autoComplete="off" />
               <TextField label="Client secret" type="password" value={secrets.irpClientSecret} onChange={(value) => secret('irpClientSecret', value)} autoComplete="new-password" hint={savedHint(form.irpClientSecretSet)} />
-              <TextField label="API username" value={form.irpUsername} onChange={(irpUsername) => patch({ irpUsername })} autoComplete="off" />
+              <TextField label="API username" value={form.irpUsername} onChange={(irpUsername) => patch({ irpUsername })} autoComplete="off" hint="e-Invoice API username. The gstinapi key stays in GSTIN_API_KEY on the server." />
               <TextField label="API password" type="password" value={secrets.irpPassword} onChange={(value) => secret('irpPassword', value)} autoComplete="new-password" hint={savedHint(form.irpPasswordSet)} />
               <TextArea label="NIC public key" value={secrets.irpPublicKey} onChange={(value) => secret('irpPublicKey', value)} placeholder="Paste the sandbox public key" hint={savedHint(form.irpPublicKeySet)} />
             </div>
@@ -182,7 +182,7 @@ export function SettingsPage() {
             <div className="grid gap-4">
               <TextField label="Client ID" value={form.ewbClientId} onChange={(ewbClientId) => patch({ ewbClientId })} autoComplete="off" />
               <TextField label="Client secret" type="password" value={secrets.ewbClientSecret} onChange={(value) => secret('ewbClientSecret', value)} autoComplete="new-password" hint={savedHint(form.ewbClientSecretSet)} />
-              <TextField label="API username" value={form.ewbUsername} onChange={(ewbUsername) => patch({ ewbUsername })} autoComplete="off" />
+              <TextField label="API username" value={form.ewbUsername} onChange={(ewbUsername) => patch({ ewbUsername })} autoComplete="off" hint="e-Way API username. It is separate from the e-invoice username." />
               <TextField label="API password" type="password" value={secrets.ewbPassword} onChange={(value) => secret('ewbPassword', value)} autoComplete="new-password" hint={savedHint(form.ewbPasswordSet)} />
               <TextArea label="NIC public key" value={secrets.ewbPublicKey} onChange={(value) => secret('ewbPublicKey', value)} placeholder="Paste the sandbox public key" hint={savedHint(form.ewbPublicKeySet)} />
             </div>

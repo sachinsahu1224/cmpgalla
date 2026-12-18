@@ -4,7 +4,8 @@ import { writeAudit } from './audit';
 import { httpError } from './errors';
 import { requestHash } from './gst/crypto';
 import { buildEwayPayload, buildNicInvoice, cleanVehicle, validateEinvoice, validateEway, type PortalParty } from './gst/payload';
-import { credentialsReady, productionEnabled, submitToPortal, type PortalCredentials } from './gst/portal';
+import { einvLogin, ewbLogin, gstinApiKey, postGstinEinvoice, postGstinEwaybill, type GstinResult } from './gst/gstinapi';
+import { credentialsReady, productionEnabled, submitToPortal, type PortalCredentials, type PortalOutcome } from './gst/portal';
 import { financialYear, priceInvoice, type BardanaMode, type PricedInvoice, type ShortageMode, type WeightUnit } from './invoice-calc';
 import { prisma } from './prisma';
 
@@ -133,9 +134,31 @@ export async function generateEinvoice(companyId: number, userId: number, id: nu
     if (mode === 'PRODUCTION' && !productionEnabled()) {
       return saveEinvoice(invoice, userId, mode, 'FAILED', 'Production GST calls are disabled. No request was sent.', payload, null);
     }
+    const key = gstinApiKey();
+    if (key) {
+      const login = einvLogin(invoice.company);
+      if (!login.username || !login.password) {
+        return saveEinvoice(invoice, userId, mode, 'NOT_SENT', 'e-Invoice API username and password are required. No IRN was requested.', payload, null);
+      }
+      const result = await postGstinEinvoice({
+        apiKey: key,
+        gstin: invoice.company.gstin,
+        username: login.username,
+        password: login.password,
+        payload,
+        testMode: mode !== 'PRODUCTION',
+      });
+      const saved = await saveEinvoice(invoice, userId, mode, result.irn ? 'GENERATED' : result.status, result.message, payload, portalFromGstin(result));
+      if (result.irn && result.ewayStatus === 'generated') {
+        await saveEway(invoice, userId, mode, 'GENERATED', 'e-Way bill issued with the IRN.', payload, portalFromGstin(result));
+      } else if (result.irn && result.ewayStatus === 'failed') {
+        await saveEway(invoice, userId, mode, 'FAILED', result.message, payload, { ...portalFromGstin(result), status: 'FAILED', ewayNo: null });
+      }
+      return saved;
+    }
     const credentials = irpCredentials(invoice.company);
     if (!credentialsReady(credentials)) {
-      return saveEinvoice(invoice, userId, mode, 'NOT_SENT', 'Sandbox e-invoice credentials are incomplete. No IRN was requested.', payload, null);
+      return saveEinvoice(invoice, userId, mode, 'NOT_SENT', 'Set GSTIN_API_KEY on the server, or the NIC sandbox credentials. No IRN was requested.', payload, null);
     }
     const outcome = await submitToPortal({ kind: 'irp', mode, path: '/eicore/v1.03/Invoice', credentials, payload });
     return saveEinvoice(invoice, userId, mode, outcome.status, outcome.message, payload, outcome);
@@ -203,9 +226,25 @@ export async function generateEway(companyId: number, userId: number, id: number
     if (mode === 'PRODUCTION' && !productionEnabled()) {
       return saveEway(invoice, userId, mode, 'FAILED', 'Production GST calls are disabled. No request was sent.', payload, null);
     }
+    const key = gstinApiKey();
+    if (key) {
+      const login = ewbLogin(invoice.company);
+      if (!login.username || !login.password) {
+        return saveEway(invoice, userId, mode, 'NOT_SENT', 'e-Way API username and password are required. No e-way number was requested.', payload, null);
+      }
+      const result = await postGstinEwaybill({
+        apiKey: key,
+        gstin: invoice.company.gstin,
+        username: login.username,
+        password: login.password,
+        payload,
+        testMode: mode !== 'PRODUCTION',
+      });
+      return saveEway(invoice, userId, mode, result.ewayNo ? 'GENERATED' : result.status, result.message, payload, portalFromGstin(result));
+    }
     const credentials = ewbCredentials(invoice.company);
     if (!credentialsReady(credentials)) {
-      return saveEway(invoice, userId, mode, 'NOT_SENT', 'Sandbox e-way credentials are incomplete. No e-way number was requested.', payload, null);
+      return saveEway(invoice, userId, mode, 'NOT_SENT', 'Set GSTIN_API_KEY on the server, or the NIC e-way credentials. No e-way number was requested.', payload, null);
     }
     const outcome = await submitToPortal({ kind: 'eway', mode, path: '/ewayapi', action: 'GENEWAYBILL', credentials, payload });
     return saveEway(invoice, userId, mode, outcome.ewayNo ? 'GENERATED' : outcome.status, outcome.message, payload, outcome);
@@ -597,6 +636,22 @@ function presentRecord(record: { irn?: string | null; signedQr?: string | null; 
     mock: rest['status'] === 'MOCK',
     signedInvoiceStored: Boolean(signedInvoice),
     governmentQr: kind === 'einvoice' ? Boolean(rest['irn'] && rest['signedQr']) : false,
+  };
+}
+
+function portalFromGstin(result: GstinResult): PortalOutcome {
+  return {
+    status: result.status === 'GENERATED' ? 'GENERATED' : result.status === 'NOT_SENT' ? 'NOT_SENT' : 'FAILED',
+    irn: result.irn,
+    ackNo: result.ackNo,
+    ackDate: result.ackDate,
+    signedQr: result.signedQr,
+    signedInvoice: result.signedInvoice,
+    ewayNo: result.ewayNo,
+    generatedAt: result.generatedAt,
+    validUpto: result.validUpto,
+    message: result.message,
+    response: result.response,
   };
 }
 

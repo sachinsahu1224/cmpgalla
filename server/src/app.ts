@@ -6,6 +6,7 @@ import { authRouter } from './routes/auth';
 import { companyRouter } from './routes/company';
 import { customerRouter } from './routes/customers';
 import { hsnRouter } from './routes/hsn';
+import { ewaybillRouter } from './routes/ewaybill';
 import { invoiceRouter } from './routes/invoices';
 import { productRouter } from './routes/products';
 import { summaryRouter } from './routes/summary';
@@ -23,6 +24,7 @@ export function createApp() {
   app.use('/api/products', productRouter);
   app.use('/api/hsn', hsnRouter);
   app.use('/api/invoices', invoiceRouter);
+  app.use('/api/ewaybills', ewaybillRouter);
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     if (error instanceof HttpError) {
       res.status(error.status).json({ error: error.message });

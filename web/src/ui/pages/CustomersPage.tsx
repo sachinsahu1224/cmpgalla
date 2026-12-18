@@ -15,8 +15,8 @@ export function CustomersPage() {
     setForm((current) => ({ ...current, ...partial }))
   }
 
-  function save() {
-    const message = saveCustomer(form)
+  async function save() {
+    const message = await saveCustomer(form)
     if (message) {
       setError(message)
       setNotice('')
@@ -25,6 +25,12 @@ export function CustomersPage() {
     setError('')
     setNotice(form.id ? 'Customer updated.' : 'Customer added.')
     setForm(empty())
+  }
+
+  async function remove(id: string) {
+    const message = await deleteCustomer(id)
+    setNotice('')
+    setError(message ?? '')
   }
 
   return (
@@ -69,7 +75,7 @@ export function CustomersPage() {
                   <td className="py-3 pr-3">{customer.stateName} ({customer.stateCode})</td>
                   <td className="py-3">
                     <button type="button" className="font-medium text-primary hover:underline" onClick={() => { setForm(customer); setError(''); setNotice('') }}>Update</button>
-                    <button type="button" className="ml-3 font-medium text-red-700 hover:underline" onClick={() => deleteCustomer(customer.id)}>Delete</button>
+                    <button type="button" className="ml-3 font-medium text-red-700 hover:underline" onClick={() => { void remove(customer.id) }}>Delete</button>
                   </td>
                 </tr>
               ))}

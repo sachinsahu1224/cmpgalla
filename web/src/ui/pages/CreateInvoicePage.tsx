@@ -42,14 +42,20 @@ export function CreateInvoicePage() {
     patchLine(lineId, { description: product.name, hsn: product.hsn, gstRate: product.gstRate })
   }
 
-  function persist() {
+  async function persist() {
     const nextErrors = validateInvoice(invoice, invoices.map((row) => ({ id: row.id, number: row.number })))
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) {
       setNotice('')
       return null
     }
-    return saveInvoice(invoice)
+    try {
+      return await saveInvoice(invoice)
+    } catch (error) {
+      setErrors({ form: error instanceof Error ? error.message : 'The bill was not saved.' })
+      setNotice('')
+      return null
+    }
   }
 
   return (
@@ -57,7 +63,7 @@ export function CreateInvoicePage() {
       <PageHeader title={locked ? `Invoice ${invoice.number}` : id ? 'Edit invoice' : 'Create invoice'} description="Quantity can be in kilograms or quintals. 1 quintal = 100 kg. CGST, SGST and IGST are added by the portal." />
       {locked ? <Alert tone="info">This invoice is confirmed. Create a new bill if the details need to change.</Alert> : null}
       {notice ? <div className="mt-3"><Alert tone="success">{notice}</Alert></div> : null}
-      {errors.lines ? <div className="mt-3"><Alert tone="error">{errors.lines}</Alert></div> : null}
+      {errors.lines || errors.form ? <div className="mt-3"><Alert tone="error">{errors.form || errors.lines}</Alert></div> : null}
       <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-4">
           <Card>
@@ -212,12 +218,14 @@ export function CreateInvoicePage() {
           {!locked ? (
             <div className="mt-4 flex flex-col gap-2">
               <Button variant="secondary" onClick={() => {
-                const saved = persist()
-                if (saved) setNotice(`Draft ${saved.number} saved.`)
+                void persist().then((saved) => {
+                  if (saved) setNotice(`Draft ${saved.number} saved.`)
+                })
               }}>Save draft</Button>
               <Button onClick={() => {
-                const saved = persist()
-                if (saved) navigate(`/invoices/${saved.id}/preview`)
+                void persist().then((saved) => {
+                  if (saved) navigate(`/invoices/${saved.id}/preview`)
+                })
               }}>Preview invoice</Button>
             </div>
           ) : (

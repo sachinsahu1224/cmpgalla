@@ -16,7 +16,7 @@ export function DashboardPage() {
     <div>
       <PageHeader
         title="Dashboard"
-        description="Counts from this browser demo. Government IRNs and e-way numbers stay at zero until a portal response exists."
+        description="Counts come from the billing API. Government IRNs and e-way numbers stay at zero until a portal response exists."
         actions={<ButtonLink to="/invoices/new"><FilePlus2 className="h-4 w-4" />Create new invoice</ButtonLink>}
       />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

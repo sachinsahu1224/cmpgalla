@@ -11,8 +11,8 @@ export function ProductsPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
-  function save() {
-    const message = saveProduct(form)
+  async function save() {
+    const message = await saveProduct(form)
     if (message) {
       setError(message)
       setNotice('')
@@ -21,6 +21,12 @@ export function ProductsPage() {
     setError('')
     setNotice(form.id ? 'Product updated.' : 'Product added.')
     setForm(empty())
+  }
+
+  async function remove(id: string) {
+    const message = await deleteProduct(id)
+    setNotice('')
+    setError(message ?? '')
   }
 
   return (
@@ -59,7 +65,7 @@ export function ProductsPage() {
                   <td className="py-3 pr-3">{product.gstRate}%</td>
                   <td className="py-3">
                     <button type="button" className="font-medium text-primary hover:underline" onClick={() => { setForm(product); setError(''); setNotice('') }}>Update</button>
-                    <button type="button" className="ml-3 font-medium text-red-700 hover:underline" onClick={() => deleteProduct(product.id)}>Delete</button>
+                    <button type="button" className="ml-3 font-medium text-red-700 hover:underline" onClick={() => { void remove(product.id) }}>Delete</button>
                   </td>
                 </tr>
               ))}

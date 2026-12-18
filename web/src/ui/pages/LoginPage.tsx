@@ -18,7 +18,7 @@ const assurances = [
 ]
 
 export function LoginPage() {
-  const { session, login } = useBilling()
+  const { session, ready, login } = useBilling()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -26,17 +26,16 @@ export function LoginPage() {
   const [help, setHelp] = useState(false)
   const [loading, setLoading] = useState(false)
 
+  if (!ready) return null
   if (session) return <Navigate to="/" replace />
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
-    const message = login(username, password)
-    if (message) {
-      setError(message)
-      setLoading(false)
-      return
-    }
     setLoading(true)
+    setError('')
+    const message = await login(username, password)
+    setLoading(false)
+    if (message) setError(message)
   }
 
   return (
